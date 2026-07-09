@@ -19,21 +19,31 @@
   <body>
     <main class="page-shell">
       <section class="hero-card">
-        <div class="hero-copy">
-          <p class="eyebrow">Granny square palette editor</p>
-          <h1>Escolha os tons em hex e veja a peça ganhar vida na hora.</h1>
-          <p class="lede">
-            Uma tela inspirada no clima do Granny Square Colors, com edição por hex,
-            reordenação das cores e um preview vibrante em tempo real.
-          </p>
-          <div class="hero-actions">
-            <button class="primary-button" id="addColorButton" type="button">Adicionar cor</button>
-            <button class="ghost-button" id="randomizeButton" type="button">Gerar combinações</button>
-          </div>
-        </div>
+        <h1>Granny Hex Studio</h1>
       </section>
 
       <section class="workspace-grid">
+        <article class="editor-card palette-card">
+          <div class="card-heading">
+            <div>
+              <p class="card-kicker">Paleta</p>
+              <h2>Edite as cores em hex</h2>
+            </div>
+          </div>
+
+          <p class="palette-note">Aceita formatos como #F2A97E, #7AA2FF e #111111.</p>
+
+          <div class="controls-list-wrap">
+            <div class="controls-list" id="controlsList"></div>
+            <button class="add-color-button" id="addColorButton" type="button" aria-label="Adicionar cor">+</button>
+          </div>
+
+          <div class="card-footer">
+            <button class="secondary-button" id="copyPaletteButton" type="button">Copiar hex</button>
+            <p class="footer-note" id="statusMessage">Pronto para editar.</p>
+          </div>
+        </article>
+
         <article class="preview-card">
           <div class="card-heading preview-heading">
             <div>
@@ -41,6 +51,7 @@
               <h2 id="previewModeTitle">Squares aleatórios</h2>
             </div>
             <div class="preview-tools">
+              <button class="secondary-button" id="randomizeButton" type="button">Gerar combinações</button>
               <button class="secondary-button" id="previewModeButton" type="button" aria-pressed="false">
                 Modo: Mosaico
               </button>
@@ -59,33 +70,6 @@
           </div>
 
           <div class="palette-summary" id="paletteSummary"></div>
-        </article>
-
-        <article class="editor-card">
-          <div class="card-heading">
-            <div>
-              <p class="card-kicker">Paleta</p>
-              <h2>Edite as cores em hex</h2>
-            </div>
-            <p class="card-note">Aceita formatos como #F2A97E, #7AA2FF e #111111.</p>
-          </div>
-
-          <div class="controls-list" id="controlsList"></div>
-
-          <div class="card-footer">
-            <button class="secondary-button" id="copyPaletteButton" type="button">Copiar hex</button>
-            <p class="footer-note" id="statusMessage">Pronto para editar.</p>
-          </div>
-        </article>
-
-        <article class="insight-card">
-          <p class="card-kicker">Guia visual</p>
-          <h2>Combinação sugerida</h2>
-          <p class="insight-text">
-            Use uma cor central mais quente, um anel de contraste e um contorno escuro para dar
-            profundidade ao granny square.
-          </p>
-          <div class="swatch-grid" id="swatchGrid"></div>
         </article>
       </section>
 
@@ -112,6 +96,7 @@
 
     <template id="colorRowTemplate">
       <div class="color-row">
+        <button class="color-row__grip" type="button" aria-label="Arrastar para reordenar" draggable="true">⋮⋮</button>
         <button class="swatch-chip" type="button" aria-label="Selecionar cor"></button>
         <label class="background-toggle">
           <input class="background-checkbox" type="checkbox" />
@@ -122,8 +107,6 @@
           <input type="text" maxlength="7" inputmode="text" spellcheck="false" />
         </label>
         <div class="row-actions">
-          <button class="icon-button move-up" type="button" aria-label="Mover para cima">↑</button>
-          <button class="icon-button move-down" type="button" aria-label="Mover para baixo">↓</button>
           <button class="icon-button remove" type="button" aria-label="Remover cor">×</button>
         </div>
       </div>

@@ -11,7 +11,6 @@ const defaultPalette = [
 const controlsList = document.getElementById("controlsList");
 const previewKnot = document.getElementById("previewKnot");
 const paletteSummary = document.getElementById("paletteSummary");
-const swatchGrid = document.getElementById("swatchGrid");
 const statusMessage = document.getElementById("statusMessage");
 const colorRowTemplate = document.getElementById("colorRowTemplate");
 const addColorButton = document.getElementById("addColorButton");
@@ -36,6 +35,13 @@ let avoidColorRepetition = true;
 let backgroundIndex = 0;
 const combinationHistory = new Map();
 let isUpdatingShareStateField = false;
+let draggedRowIndex = null;
+
+function clearDragOverStates() {
+  controlsList.querySelectorAll(".color-row--drag-over").forEach((element) => {
+    element.classList.remove("color-row--drag-over");
+  });
+}
 
 function buildShareState() {
   return [
@@ -208,8 +214,7 @@ function getPaletteKey(colors = palette) {
   return `${sunburstVariant}|${avoidColorRepetition ? 1 : 0}|${colors.join("|")}`;
 }
 
-const sunburstTileScale = 300 / 250;
-const sixColorScale = 300 / 290;
+const sixColorScale = 300 / 340;
 
 const squareVariants = {
   5: {
@@ -223,20 +228,25 @@ const squareVariants = {
     cx: 150,
     cy: 150,
     squareSize: 300,
-    petalRings: [
-      { inner: 24 * sunburstTileScale, outer: 55 * sunburstTileScale, width: 12 * sunburstTileScale },
-      { inner: 45 * sunburstTileScale, outer: 84 * sunburstTileScale, width: 15 * sunburstTileScale },
-      { inner: 67 * sunburstTileScale, outer: 111 * sunburstTileScale, width: 17 * sunburstTileScale },
+    centerRadius: 34,
+    coreRadius: 9,
+    ringTemplates: [
+      { inner: 29, outer: 60, width: 15, offset: 11.25, colorIndex: 2 },
+      { inner: 60, outer: 91, width: 17, offset: 0, colorIndex: 1 },
+      { inner: 84, outer: 116, width: 19, offset: 11.25, colorIndex: 0 },
     ],
     mapColors(series, backgroundColor) {
       return {
         border: backgroundColor,
         center: series[3],
-        petals: [
-          { color: series[2], ...this.petalRings[0] },
-          { color: series[1], ...this.petalRings[1] },
-          { color: series[0], ...this.petalRings[2] },
-        ],
+        core: darkenHex(series[3], 0.35),
+        squareSize: this.squareSize,
+        centerRadius: this.centerRadius,
+        coreRadius: this.coreRadius,
+        rings: this.ringTemplates.map((template) => ({
+          ...template,
+          color: series[template.colorIndex],
+        })),
       };
     },
   },
@@ -252,22 +262,31 @@ const squareVariants = {
     cx: 150,
     cy: 150,
     squareSize: 300,
-    petalRings: [
-      { inner: 24 * sixColorScale, outer: 55 * sixColorScale, width: 12 * sixColorScale },
-      { inner: 45 * sixColorScale, outer: 84 * sixColorScale, width: 17 * sixColorScale },
-      { inner: 67 * sixColorScale, outer: 111 * sixColorScale, width: 17 * sixColorScale },
-      { inner: 82 * sixColorScale, outer: 130 * sixColorScale, width: 18 * sixColorScale },
+    centerRadius: 39 * sixColorScale,
+    coreRadius: 10 * sixColorScale,
+    ringTemplates: [
+      { inner: 29 * sixColorScale, outer: 60 * sixColorScale, width: 16 * sixColorScale, offset: 11.25, colorIndex: 3 },
+      { inner: 60 * sixColorScale, outer: 91 * sixColorScale, width: 18 * sixColorScale, offset: 0, colorIndex: 2 },
+      { inner: 84 * sixColorScale, outer: 116 * sixColorScale, width: 19 * sixColorScale, offset: 11.25, colorIndex: 1 },
+      {
+        shape: "roundedSquare20",
+        length: 40 * sixColorScale,
+        width: 28 * sixColorScale,
+        colorIndex: 0,
+      },
     ],
     mapColors(series, backgroundColor) {
       return {
         border: backgroundColor,
         center: series[4],
-        petals: [
-          { color: series[3], ...this.petalRings[0] },
-          { color: series[2], ...this.petalRings[1] },
-          { color: series[1], ...this.petalRings[2] },
-          { color: series[0], ...this.petalRings[3] },
-        ],
+        core: darkenHex(series[4], 0.35),
+        squareSize: this.squareSize,
+        centerRadius: this.centerRadius,
+        coreRadius: this.coreRadius,
+        rings: this.ringTemplates.map((template) => ({
+          ...template,
+          color: series[template.colorIndex],
+        })),
       };
     },
   },
@@ -281,45 +300,347 @@ function createSvgElement(name, attributes = {}) {
   return node;
 }
 
-function createPetalPath(cx, cy, angle, rInner, rOuter, width) {
-  const axisAngle = angle - Math.PI / 2;
-  const ux = Math.cos(axisAngle);
-  const uy = Math.sin(axisAngle);
-  const px = -uy;
-  const py = ux;
+function darkenHex(hex, amount = 0.25) {
+  const normalized = normalizeHex(hex);
+  if (!normalized) {
+    return "#3a2508";
+  }
 
-  const innerTipX = cx + ux * rInner;
-  const innerTipY = cy + uy * rInner;
-  const outerTipX = cx + ux * rOuter;
-  const outerTipY = cy + uy * rOuter;
-  const midRadius = (rInner + rOuter) / 2;
-  const midX = cx + ux * midRadius;
-  const midY = cy + uy * midRadius;
+  const clamp = (value) => Math.max(0, Math.min(255, Math.round(value)));
+  const red = clamp(Number.parseInt(normalized.slice(1, 3), 16) * (1 - amount));
+  const green = clamp(Number.parseInt(normalized.slice(3, 5), 16) * (1 - amount));
+  const blue = clamp(Number.parseInt(normalized.slice(5, 7), 16) * (1 - amount));
 
+  return `#${[red, green, blue].map((channel) => channel.toString(16).padStart(2, "0")).join("")}`;
+}
+
+function createPetalPath(inner, outer, width) {
   return `
-    M ${innerTipX} ${innerTipY}
-    C ${cx + ux * (rInner + width * 0.35) + px * width * 1.05}
-      ${cy + uy * (rInner + width * 0.35) + py * width * 1.05},
-      ${midX + px * width * 1.2}
-      ${midY + py * width * 1.2},
-      ${outerTipX} ${outerTipY}
-    C ${midX - px * width * 1.2}
-      ${midY - py * width * 1.2},
-      ${cx + ux * (rInner + width * 0.35) - px * width * 1.05}
-      ${cy + uy * (rInner + width * 0.35) - py * width * 1.05},
-      ${innerTipX} ${innerTipY}
+    M 0 ${-inner}
+    C ${-width * 0.95} ${-(inner + 7)}
+      ${-width * 1.28} ${-(outer - 7)}
+      ${-width * 0.58} ${-(outer + 4)}
+    C ${-width * 0.3} ${-(outer + 15)}
+      ${width * 0.3} ${-(outer + 15)}
+      ${width * 0.58} ${-(outer + 4)}
+    C ${width * 1.28} ${-(outer - 7)}
+      ${width * 0.95} ${-(inner + 7)}
+      0 ${-inner}
     Z
   `;
 }
 
-function appendPetalRing(svg, cx, cy, count, rInner, rOuter, width, color, rotation = 0) {
-  for (let index = 0; index < count; index += 1) {
-    const angle = rotation + index * ((2 * Math.PI) / count);
-    svg.appendChild(
+function createOuterPetalPath(length, width) {
+  return `
+    M 0 0
+    C ${-width * 0.85} -7
+      ${-width * 1.18} ${-(length * 0.62)}
+      ${-width * 0.48} ${-(length * 0.92)}
+    C ${-width * 0.22} ${-(length * 1.08)}
+      ${width * 0.22} ${-(length * 1.08)}
+      ${width * 0.48} ${-(length * 0.92)}
+    C ${width * 1.18} ${-(length * 0.62)}
+      ${width * 0.85} -7
+      0 0
+    Z
+  `;
+}
+
+function appendFreePetal(parent, x, y, angle, ring) {
+  const group = createSvgElement("g", {
+    transform: `translate(${x} ${y}) rotate(${angle})`,
+  });
+
+  group.appendChild(
+    createSvgElement("path", {
+      d: createOuterPetalPath(ring.length, ring.width),
+      fill: ring.color,
+      class: "sunburst-petal",
+    }),
+  );
+
+  group.appendChild(
+    createSvgElement("path", {
+      d: `
+        M 0 -6
+        C 2 ${-(ring.length * 0.35)}
+          1 ${-(ring.length * 0.72)}
+          0 ${-(ring.length * 0.98)}
+      `,
+      class: "sunburst-texture",
+    }),
+  );
+
+  group.appendChild(
+    createSvgElement("path", {
+      d: `
+        M ${-ring.width * 0.34} -8
+        C ${-ring.width * 0.38} ${-(ring.length * 0.38)}
+          ${-ring.width * 0.13} ${-(ring.length * 0.76)}
+          ${-ring.width * 0.04} ${-(ring.length * 0.96)}
+      `,
+      class: "sunburst-texture",
+    }),
+  );
+
+  group.appendChild(
+    createSvgElement("path", {
+      d: `
+        M ${ring.width * 0.34} -8
+        C ${ring.width * 0.38} ${-(ring.length * 0.38)}
+          ${ring.width * 0.13} ${-(ring.length * 0.76)}
+          ${ring.width * 0.04} ${-(ring.length * 0.96)}
+      `,
+      class: "sunburst-texture",
+    }),
+  );
+
+  parent.appendChild(group);
+}
+
+const roundedSquare20Inset = 0.90;
+
+const roundedSquare20Slots = [
+  [-45, -100, -12],
+  [0, -100, 0],
+  [45, -100, 12],
+  [82, -85, 10],
+  [85, -82, 80],
+  [100, -45, 78],
+  [100, 0, 90],
+  [100, 45, 102],
+  [82, 85, 170],
+  [85, 82, 100],
+  [45, 100, 168],
+  [0, 100, 180],
+  [-45, 100, 192],
+  [-82, 85, -170],
+  [-85, 82, -100],
+  [-100, 45, 258],
+  [-100, 0, 270],
+  [-100, -45, 282],
+  [-82, -85, -10],
+  [-85, -82, -80],
+];
+
+function getRoundedSquare20Layout(ring) {
+  const adjustedRing = {
+    color: ring.color,
+    length: ring.length * roundedSquare20Inset,
+    width: ring.width * roundedSquare20Inset,
+  };
+  const midDist = adjustedRing.length * 0.5;
+
+  const petals = roundedSquare20Slots.map(([x, y, angle]) => {
+    const anchorX = x * roundedSquare20Inset;
+    const anchorY = y * roundedSquare20Inset;
+    const radians = (angle * Math.PI) / 180;
+
+    return {
+      anchorX,
+      anchorY,
+      angle,
+      midX: anchorX + midDist * Math.sin(radians),
+      midY: anchorY - midDist * Math.cos(radians),
+    };
+  });
+
+  return {
+    adjustedRing,
+    whiteCircleRadius: Math.max(...petals.map((petal) => Math.hypot(petal.midX, petal.midY))),
+    petals,
+  };
+}
+
+function appendRoundedSquare20WhiteCircle(parent, ring) {
+  const { whiteCircleRadius } = getRoundedSquare20Layout(ring);
+
+  parent.appendChild(
+    createSvgElement("circle", {
+      cx: 0,
+      cy: 0,
+      r: whiteCircleRadius - 4,
+      fill: "#fff",
+    }),
+  );
+}
+
+function appendRoundedSquare20Ring(parent, ring) {
+  const { adjustedRing, petals } = getRoundedSquare20Layout(ring);
+
+  petals.forEach(({ anchorX, anchorY, angle }) => {
+    appendFreePetal(parent, anchorX, anchorY, angle, adjustedRing);
+  });
+}
+
+function appendPetal(parent, angle, ring) {
+  const group = createSvgElement("g", {
+    transform: `rotate(${angle})`,
+  });
+
+  group.appendChild(
+    createSvgElement("path", {
+      d: createPetalPath(ring.inner, ring.outer, ring.width),
+      fill: ring.color,
+      class: "sunburst-petal",
+    }),
+  );
+
+  const mid = (ring.inner + ring.outer) / 2;
+  const textureLines = [
+    `M 0 ${-(ring.inner + 6)} C 2 ${-mid} 1 ${-(ring.outer + 5)} 0 ${-(ring.outer + 11)}`,
+    `M ${-ring.width * 0.38} ${-(ring.inner + 9)} C ${-ring.width * 0.45} ${-mid} ${-ring.width * 0.18} ${-(ring.outer + 4)} ${-ring.width * 0.08} ${-(ring.outer + 10)}`,
+    `M ${ring.width * 0.38} ${-(ring.inner + 9)} C ${ring.width * 0.45} ${-mid} ${ring.width * 0.18} ${-(ring.outer + 4)} ${ring.width * 0.08} ${-(ring.outer + 10)}`,
+  ];
+
+  textureLines.forEach((pathData) => {
+    group.appendChild(
       createSvgElement("path", {
-        d: createPetalPath(cx, cy, angle, rInner, rOuter, width),
-        fill: color,
-        class: "sunburst-stitch",
+        d: pathData,
+        class: "sunburst-texture",
+      }),
+    );
+  });
+
+  parent.appendChild(group);
+}
+
+function appendPetalRing(parent, ring) {
+  if (ring.shape === "roundedSquare20") {
+    appendRoundedSquare20Ring(parent, ring);
+    return;
+  }
+
+  const petals = 16;
+  const step = 360 / petals;
+  const offset = ring.offset ?? 0;
+
+  for (let index = 0; index < petals; index += 1) {
+    appendPetal(parent, index * step + offset, ring);
+  }
+}
+
+function appendSunburstCenter(parent, config) {
+  const radius = config.centerRadius;
+
+  parent.appendChild(
+    createSvgElement("circle", {
+      cx: 0,
+      cy: 0,
+      r: radius,
+      fill: config.centerColor,
+      stroke: "rgba(0, 0, 0, 0.35)",
+      "stroke-width": 1.4,
+    }),
+  );
+
+  for (let index = 0; index < 16; index += 1) {
+    const angle = index * 22.5;
+
+    parent.appendChild(
+      createSvgElement("path", {
+        d: `M 0 -5 C 2 ${-radius * 0.38} 1 ${-radius * 0.68} 0 ${-(radius - 4)}`,
+        transform: `rotate(${angle})`,
+        fill: "none",
+        stroke: "rgba(0, 0, 0, 0.28)",
+        "stroke-width": 1.2,
+        "stroke-linecap": "round",
+      }),
+    );
+
+    parent.appendChild(
+      createSvgElement("circle", {
+        cx: Math.sin((angle * Math.PI) / 180) * radius * 0.72,
+        cy: -Math.cos((angle * Math.PI) / 180) * radius * 0.72,
+        r: 2.1,
+        fill: config.centerColor,
+        stroke: "rgba(0, 0, 0, 0.35)",
+        "stroke-width": 0.6,
+      }),
+    );
+  }
+
+  parent.appendChild(
+    createSvgElement("circle", {
+      cx: 0,
+      cy: 0,
+      r: config.coreRadius,
+      fill: config.coreColor,
+    }),
+  );
+}
+
+function appendSquareBase(parent, size, fill) {
+  parent.appendChild(
+    createSvgElement("rect", {
+      x: -size / 2,
+      y: -size / 2,
+      width: size,
+      height: size,
+      rx: 22,
+      ry: 22,
+      fill,
+      stroke: "rgba(0, 0, 0, 0.45)",
+      "stroke-width": 4,
+    }),
+  );
+}
+
+function appendSquareDetails(parent, size) {
+  const half = size / 2;
+  const holes = [
+    [-half + 28, -half + 28, -45],
+    [half - 28, -half + 28, 45],
+    [half - 28, half - 28, 135],
+    [-half + 28, half - 28, -135],
+  ];
+
+  holes.forEach(([x, y, rotation]) => {
+    parent.appendChild(
+      createSvgElement("path", {
+        d: `
+          M 0 -24
+          C 4 -18 8 -11 10 -4
+          C 5 -6 -5 -6 -10 -4
+          C -8 -11 -4 -18 0 -24
+          Z
+        `,
+        transform: `translate(${x} ${y}) rotate(${rotation + 180})`,
+        fill: "#fff",
+        stroke: "rgba(0, 0, 0, 0.45)",
+        "stroke-width": 1.6,
+      }),
+    );
+  });
+
+  for (let x = -half + 34; x <= half - 34; x += 13) {
+    parent.appendChild(
+      createSvgElement("path", {
+        d: `M ${x - 5} ${-half + 18} C ${x} ${-half + 6} ${x + 8} ${-half + 9} ${x + 10} ${-half + 22}`,
+        class: "sunburst-border-stitch",
+      }),
+    );
+
+    parent.appendChild(
+      createSvgElement("path", {
+        d: `M ${x - 5} ${half - 18} C ${x} ${half - 6} ${x + 8} ${half - 9} ${x + 10} ${half - 22}`,
+        class: "sunburst-border-stitch",
+      }),
+    );
+  }
+
+  for (let y = -half + 34; y <= half - 34; y += 13) {
+    parent.appendChild(
+      createSvgElement("path", {
+        d: `M ${-half + 18} ${y - 5} C ${-half + 6} ${y} ${-half + 9} ${y + 8} ${-half + 22} ${y + 10}`,
+        class: "sunburst-border-stitch",
+      }),
+    );
+
+    parent.appendChild(
+      createSvgElement("path", {
+        d: `M ${half - 18} ${y - 5} C ${half - 6} ${y} ${half - 9} ${y + 8} ${half - 22} ${y + 10}`,
+        class: "sunburst-border-stitch",
       }),
     );
   }
@@ -337,45 +658,27 @@ function createSunburstSvg(series, variant, backgroundColor) {
     "aria-hidden": "true",
   });
 
-  const { cx, cy, squareSize } = layout;
-  const motifScale = squareSize / 250;
-
-  svg.appendChild(
-    createSvgElement("rect", {
-      x: cx - squareSize / 2,
-      y: cy - squareSize / 2,
-      width: squareSize,
-      height: squareSize,
-      rx: 0,
-      ry: 0,
-      fill: colors.border,
-      class: "sunburst-stitch",
-    }),
-  );
-
-  svg.appendChild(
-    createSvgElement("circle", {
-      cx,
-      cy,
-      r: 27 * motifScale,
-      fill: colors.center,
-      class: "sunburst-stitch",
-    }),
-  );
-
-  colors.petals.forEach((ring, index) => {
-    appendPetalRing(svg, cx, cy, 16, ring.inner, ring.outer, ring.width, ring.color, index % 2 ? Math.PI / 16 : 0);
+  const group = createSvgElement("g", {
+    transform: `translate(${layout.cx} ${layout.cy})`,
   });
 
-  svg.appendChild(
-    createSvgElement("circle", {
-      cx,
-      cy,
-      r: 6 * motifScale,
-      fill: "#3a2508",
-    }),
-  );
+  appendSquareBase(group, colors.squareSize, colors.border);
 
+  const outerSquareRing = colors.rings.find((ring) => ring.shape === "roundedSquare20");
+  if (outerSquareRing) {
+    appendRoundedSquare20WhiteCircle(group, outerSquareRing);
+  }
+
+  [...colors.rings].reverse().forEach((ring) => appendPetalRing(group, ring));
+  appendSunburstCenter(group, {
+    centerRadius: colors.centerRadius,
+    coreRadius: colors.coreRadius,
+    centerColor: colors.center,
+    coreColor: colors.core,
+  });
+  appendSquareDetails(group, colors.squareSize);
+
+  svg.appendChild(group);
   return svg;
 }
 
@@ -536,7 +839,6 @@ function setBackgroundIndex(nextIndex) {
   saveState();
   renderPreview();
   renderPaletteSummary();
-  renderSwatchGrid();
 }
 
 function readableTextColor(hex) {
@@ -603,30 +905,6 @@ function renderPaletteSummary() {
   });
 }
 
-function renderSwatchGrid() {
-  const combined = [
-    { label: "Central", color: palette[0] ?? defaultPalette[0] },
-    { label: "Contraste", color: palette[1] ?? defaultPalette[1] },
-    { label: "Profundidade", color: palette[2] ?? defaultPalette[2] },
-    { label: "Acabamento", color: palette[3] ?? defaultPalette[3] },
-  ];
-
-  swatchGrid.innerHTML = "";
-
-  combined.forEach((entry) => {
-    const card = document.createElement("div");
-    card.className = "mini-card";
-    card.innerHTML = `
-      <div>
-        <div class="label">${entry.label}</div>
-        <strong>${entry.color}</strong>
-      </div>
-      <div class="mini-chip" style="background:${entry.color}; box-shadow: inset 0 0 0 1px rgba(255,255,255,0.18);"></div>
-    `;
-    swatchGrid.appendChild(card);
-  });
-}
-
 function syncFromInputs() {
   const inputs = controlsList.querySelectorAll(".hex-field input[data-index]");
   const nextPalette = [];
@@ -663,22 +941,22 @@ function syncFromInputs() {
 
   renderPreview();
   renderPaletteSummary();
-  renderSwatchGrid();
 }
 
 function wireRowInteractions(row, index) {
   const input = row.querySelector(".hex-field input");
   const chip = row.querySelector(".swatch-chip");
   const backgroundCheckbox = row.querySelector(".background-checkbox");
-  const moveUp = row.querySelector(".move-up");
-  const moveDown = row.querySelector(".move-down");
+  const grip = row.querySelector(".color-row__grip");
   const remove = row.querySelector(".remove");
 
+  row.dataset.index = String(index);
   input.dataset.index = String(index);
   input.value = palette[index];
   chip.style.background = palette[index];
   chip.style.color = readableTextColor(palette[index]);
   backgroundCheckbox.checked = index === backgroundIndex;
+  row.classList.toggle("color-row--background", index === backgroundIndex);
 
   input.addEventListener("input", () => {
     const normalized = normalizeHex(input.value);
@@ -689,7 +967,6 @@ function wireRowInteractions(row, index) {
       saveState();
       renderPreview();
       renderPaletteSummary();
-      renderSwatchGrid();
       setStatus("Paleta atualizada em tempo real.");
     } else {
       input.classList.add("invalid");
@@ -725,8 +1002,45 @@ function wireRowInteractions(row, index) {
     window.setTimeout(() => picker.remove(), 0);
   });
 
-  moveUp.addEventListener("click", () => moveColor(index, index - 1));
-  moveDown.addEventListener("click", () => moveColor(index, index + 1));
+  grip.addEventListener("dragstart", (event) => {
+    draggedRowIndex = index;
+    row.classList.add("color-row--dragging");
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", String(index));
+    event.dataTransfer.setDragImage(row, row.offsetWidth / 2, 24);
+  });
+
+  grip.addEventListener("dragend", () => {
+    draggedRowIndex = null;
+    row.classList.remove("color-row--dragging");
+    clearDragOverStates();
+  });
+
+  row.addEventListener("dragover", (event) => {
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+    if (index !== draggedRowIndex) {
+      row.classList.add("color-row--drag-over");
+    }
+  });
+
+  row.addEventListener("dragleave", (event) => {
+    if (!row.contains(event.relatedTarget)) {
+      row.classList.remove("color-row--drag-over");
+    }
+  });
+
+  row.addEventListener("drop", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    row.classList.remove("color-row--drag-over");
+    const fromIndex =
+      draggedRowIndex ?? Number.parseInt(event.dataTransfer.getData("text/plain"), 10);
+    if (Number.isInteger(fromIndex) && fromIndex !== index) {
+      moveColor(fromIndex, index);
+    }
+  });
+
   remove.addEventListener("click", () => removeColor(index));
 }
 
@@ -744,7 +1058,6 @@ function refresh() {
   renderControls();
   renderPreview();
   renderPaletteSummary();
-  renderSwatchGrid();
   updateShareStateField();
 }
 

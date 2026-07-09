@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <title>Granny squares SVG</title>
+
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background: #f7f7f7;
+    }
+
+    svg {
+      width: min(1000px, 96vw);
+      height: auto;
+    }
+
+    .petal {
+      stroke: #111;
+      stroke-width: 1.6;
+      stroke-linejoin: round;
+    }
+
+    .texture {
+      fill: none;
+      stroke: #111;
+      stroke-opacity: 0.22;
+      stroke-width: 1.1;
+      stroke-linecap: round;
+    }
+
+    .border-stitch {
+      fill: none;
+      stroke: #2b2b2b;
+      stroke-width: 2.2;
+      stroke-linecap: round;
+      stroke-opacity: 0.9;
+    }
+  </style>
+</head>
+
+<body>
+  <svg viewBox="0 0 820 430" xmlns="http://www.w3.org/2000/svg" aria-label="Dois granny squares em SVG">
+    <script>
+      const NS = "http://www.w3.org/2000/svg";
+
+      function el(name, attrs = {}) {
+        const node = document.createElementNS(NS, name);
+        for (const [key, value] of Object.entries(attrs)) {
+          node.setAttribute(key, value);
+        }
+        return node;
+      }
+
+      function petalPath(inner, outer, width) {
+        /*
+          Pétala orientada para cima.
+          A rotação em torno do centro cria as 16 pétalas.
+        */
+        return `
+          M 0 ${-inner}
+          C ${-width * 0.95} ${-(inner + 7)}
+            ${-width * 1.28} ${-(outer - 7)}
+            ${-width * 0.58} ${-(outer + 4)}
+
+          C ${-width * 0.30} ${-(outer + 15)}
+            ${width * 0.30} ${-(outer + 15)}
+            ${width * 0.58} ${-(outer + 4)}
+
+          C ${width * 1.28} ${-(outer - 7)}
+            ${width * 0.95} ${-(inner + 7)}
+            0 ${-inner}
+          Z
+        `;
+      }
+
+      function outerPetalPath(length, width) {
+        /*
+          Pétala local.
+          A base fica em 0,0.
+          A ponta aponta para cima.
+          Depois a função rotaciona/translada.
+        */
+        return `
+          M 0 0
+      
+          C ${-width * 0.85} -7
+            ${-width * 1.18} ${-(length * 0.62)}
+            ${-width * 0.48} ${-(length * 0.92)}
+      
+          C ${-width * 0.22} ${-(length * 1.08)}
+            ${width * 0.22} ${-(length * 1.08)}
+            ${width * 0.48} ${-(length * 0.92)}
+      
+          C ${width * 1.18} ${-(length * 0.62)}
+            ${width * 0.85} -7
+            0 0
+          Z
+        `;
+      }
+      
+      function addFreePetal(parent, x, y, angle, ring) {
+        const group = el("g", {
+          transform: `translate(${x} ${y}) rotate(${angle})`
+        });
+      
+        group.appendChild(el("path", {
+          d: outerPetalPath(ring.length, ring.width),
+          fill: ring.color,
+          class: "petal"
+        }));
+      
+        group.appendChild(el("path", {
+          d: `
+            M 0 -6
+            C 2 ${-(ring.length * 0.35)}
+              1 ${-(ring.length * 0.72)}
+              0 ${-(ring.length * 0.98)}
+          `,
+          class: "texture"
+        }));
+      
+        group.appendChild(el("path", {
+          d: `
+            M ${-ring.width * 0.34} -8
+            C ${-ring.width * 0.38} ${-(ring.length * 0.38)}
+              ${-ring.width * 0.13} ${-(ring.length * 0.76)}
+              ${-ring.width * 0.04} ${-(ring.length * 0.96)}
+          `,
+          class: "texture"
+        }));
+      
+        group.appendChild(el("path", {
+          d: `
+            M ${ring.width * 0.34} -8
+            C ${ring.width * 0.38} ${-(ring.length * 0.38)}
+              ${ring.width * 0.13} ${-(ring.length * 0.76)}
+              ${ring.width * 0.04} ${-(ring.length * 0.96)}
+          `,
+          class: "texture"
+        }));
+      
+        parent.appendChild(group);
+      }
+      
+      function addRoundedSquare20Ring(parent, ring) {
+        /*
+          20 pétalas:
+          topo 3
+          NE 2
+          direita 3
+          SE 2
+          baixo 3
+          SW 2
+          esquerda 3
+          NW 2
+        */
+      
+        const slots = [
+          // topo
+          [-45, -100, -12],
+          [  0, -100,   0],
+          [ 45, -100,  12],
+      
+          // NE: duas pétalas no canto
+          [ 82, -85,  10],
+          [85,  -82,  80],
+      
+          // direita
+          [100, -45,  78],
+          [100,   0,  90],
+          [100,  45, 102],
+      
+          // SE: duas pétalas no canto
+          [82,  85, 170],
+          [ 85, 82, 100],
+      
+          // baixo
+          [ 45, 100, 168],
+          [  0, 100, 180],
+          [-45, 100, 192],
+      
+          // SW: duas pétalas no canto
+          [ -82, 85, -170],
+          [ -85, 82, -100],
+      
+          // esquerda
+          [-100,  45, 258],
+          [-100,   0, 270],
+          [-100, -45, 282],
+      
+          // NW: duas pétalas no canto
+          [-82, -85, -10],
+          [ -85,-82, -80]
+        ];
+      
+        for (const [x, y, angle] of slots) {
+          addFreePetal(parent, x, y, angle, ring);
+        }
+      }
+
+      function addPetal(parent, angle, ring) {
+        const group = el("g", {
+          transform: `rotate(${angle})`
+        });
+
+        group.appendChild(el("path", {
+          d: petalPath(ring.inner, ring.outer, ring.width),
+          fill: ring.color,
+          class: "petal"
+        }));
+
+        const mid = (ring.inner + ring.outer) / 2;
+
+        const textureLines = [
+          `M 0 ${-(ring.inner + 6)} C 2 ${-mid} 1 ${-(ring.outer + 5)} 0 ${-(ring.outer + 11)}`,
+          `M ${-ring.width * 0.38} ${-(ring.inner + 9)} C ${-ring.width * 0.45} ${-mid} ${-ring.width * 0.18} ${-(ring.outer + 4)} ${-ring.width * 0.08} ${-(ring.outer + 10)}`,
+          `M ${ring.width * 0.38} ${-(ring.inner + 9)} C ${ring.width * 0.45} ${-mid} ${ring.width * 0.18} ${-(ring.outer + 4)} ${ring.width * 0.08} ${-(ring.outer + 10)}`
+        ];
+
+        for (const d of textureLines) {
+          group.appendChild(el("path", {
+            d,
+            class: "texture"
+          }));
+        }
+
+        parent.appendChild(group);
+      }
+
+      function addRing(parent, ring) {
+        if (ring.shape === "roundedSquare20") {
+          addRoundedSquare20Ring(parent, ring);
+          return;
+        }
+      
+        const petals = 16;
+        const step = 360 / petals;
+        const offset = ring.offset ?? 0;
+      
+        for (let i = 0; i < petals; i++) {
+          addPetal(parent, i * step + offset, ring);
+        }
+      }
+
+      function addCenter(parent, config) {
+        const r = config.centerRadius;
+
+        parent.appendChild(el("circle", {
+          cx: 0,
+          cy: 0,
+          r,
+          fill: config.centerColor,
+          stroke: "#a66b00",
+          "stroke-width": 1.4
+        }));
+
+        for (let i = 0; i < 16; i++) {
+          const angle = i * 22.5;
+
+          parent.appendChild(el("path", {
+            d: `M 0 -5 C 2 ${-r * 0.38} 1 ${-r * 0.68} 0 ${-(r - 4)}`,
+            transform: `rotate(${angle})`,
+            fill: "none",
+            stroke: "#9b6500",
+            "stroke-width": 1.4,
+            "stroke-linecap": "round"
+          }));
+
+          parent.appendChild(el("circle", {
+            cx: Math.sin(angle * Math.PI / 180) * r * 0.72,
+            cy: -Math.cos(angle * Math.PI / 180) * r * 0.72,
+            r: 2.1,
+            fill: "#f0a300",
+            stroke: "#8b5a00",
+            "stroke-width": 0.6
+          }));
+        }
+
+        parent.appendChild(el("circle", {
+          cx: 0,
+          cy: 0,
+          r: config.coreRadius,
+          fill: config.coreColor
+        }));
+      }
+
+      function addSquareBase(parent, size) {
+        parent.appendChild(el("rect", {
+          x: -size / 2,
+          y: -size / 2,
+          width: size,
+          height: size,
+          rx: 22,
+          ry: 22,
+          fill: "#0b0b0b",
+          stroke: "#050505",
+          "stroke-width": 4
+        }));
+      }
+
+      function addSquareDetails(parent, size) {
+        const half = size / 2;
+
+        // Furos brancos nos quatro cantos.
+        // Furos brancos nos quatro cantos: mais finos e apontando para o canto.
+        const holes = [
+            [-half + 28, -half + 28, -45],  // canto superior esquerdo
+            [ half - 28, -half + 28,  45],  // canto superior direito
+            [ half - 28,  half - 28, 135],  // canto inferior direito
+            [-half + 28,  half - 28, -135]  // canto inferior esquerdo
+        ];
+
+        for (const [x, y, rot] of holes) {
+        parent.appendChild(el("path", {
+            d: `
+            M 0 -24
+            C 4 -18 8 -11 10 -4
+            C 5 -6 -5 -6 -10 -4
+            C -8 -11 -4 -18 0 -24
+            Z
+            `,
+            transform: `translate(${x} ${y}) rotate(${rot + 180})`,
+            fill: "#fff",
+            stroke: "#050505",
+            "stroke-width": 1.6
+        }));
+        }
+
+        // Textura simples de pontos no encerramento preto.
+        for (let x = -half + 34; x <= half - 34; x += 13) {
+          parent.appendChild(el("path", {
+            d: `M ${x - 5} ${-half + 18} C ${x} ${-half + 6} ${x + 8} ${-half + 9} ${x + 10} ${-half + 22}`,
+            class: "border-stitch"
+          }));
+
+          parent.appendChild(el("path", {
+            d: `M ${x - 5} ${half - 18} C ${x} ${half - 6} ${x + 8} ${half - 9} ${x + 10} ${half - 22}`,
+            class: "border-stitch"
+          }));
+        }
+
+        for (let y = -half + 34; y <= half - 34; y += 13) {
+          parent.appendChild(el("path", {
+            d: `M ${-half + 18} ${y - 5} C ${-half + 6} ${y} ${-half + 9} ${y + 8} ${-half + 22} ${y + 10}`,
+            class: "border-stitch"
+          }));
+
+          parent.appendChild(el("path", {
+            d: `M ${half - 18} ${y - 5} C ${half - 6} ${y} ${half - 9} ${y + 8} ${half - 22} ${y + 10}`,
+            class: "border-stitch"
+          }));
+        }
+      }
+
+      function drawGranny(svg, x, y, config) {
+        const group = el("g", {
+          transform: `translate(${x} ${y}) scale(${config.scale ?? 1})`
+        });
+
+        svg.appendChild(group);
+
+        addSquareBase(group, config.squareSize);
+
+        // Desenha de fora para dentro para dar sensação de empilhamento.
+        [...config.rings].reverse().forEach(ring => addRing(group, ring));
+
+        addCenter(group, config);
+        addSquareDetails(group, config.squareSize);
+      }
+
+      const svg = document.currentScript.parentNode;
+
+      // 5 cores
+      drawGranny(svg, 205, 218, {
+        squareSize: 300,
+        centerRadius: 34,
+        coreRadius: 9,
+        centerColor: "#f2a900",
+        coreColor: "#b57900",
+        rings: [
+          {
+            inner: 29,
+            outer: 60,
+            width: 15,
+            color: "#fbf5eb",
+            offset: 11.25
+          },
+          {
+            inner: 60,
+            outer: 91,
+            width: 17,
+            color: "#ff5f6f",
+            offset: 0
+          },
+          {
+            inner: 84,
+            outer: 116,
+            width: 19,
+            color: "#95d04d",
+            offset: 11.25
+          }
+        ]
+      });
+
+      // 6 cores
+      drawGranny(svg, 570, 214, {
+        squareSize: 340,
+        centerRadius: 39,
+        coreRadius: 10,
+        centerColor: "#f3aa00",
+        coreColor: "#b57900",
+        rings: [
+          {
+            inner: 29,
+            outer: 60,
+            width: 16,
+            color: "#ff6470",
+            offset: 11.25
+          },
+          {
+            inner: 60,
+            outer: 91,
+            width: 18,
+            color: "#d0dcc7",
+            offset: 0
+          },
+          {
+            inner: 84,
+            outer: 116,
+            width: 19,
+            color: "#92cc4f",
+            offset: 11.25
+          },
+          {
+            shape: "roundedSquare20",
+            length: 40,
+            width: 28,
+            color: "#123d7b"
+          }
+        ]
+      });
+    </script>
+  </svg>
+</body>
+</html>
