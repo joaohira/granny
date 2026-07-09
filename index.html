@@ -85,6 +85,26 @@
           <div class="swatch-grid" id="swatchGrid"></div>
         </article>
       </section>
+
+      <section class="share-card">
+        <div class="card-heading">
+          <div>
+            <p class="card-kicker">Compartilhar</p>
+            <h2>Seed e cores atuais</h2>
+          </div>
+          <p class="card-note">Cole um estado salvo para restaurar a combinação.</p>
+        </div>
+
+        <label class="share-field">
+          <span>Estado</span>
+          <textarea id="shareStateInput" rows="3" spellcheck="false"></textarea>
+        </label>
+
+        <div class="card-footer">
+          <button class="secondary-button" id="applyShareStateButton" type="button">Aplicar estado</button>
+          <button class="ghost-button" id="copyShareStateButton" type="button">Copiar estado</button>
+        </div>
+      </section>
     </main>
 
     <template id="colorRowTemplate">

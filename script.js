@@ -22,6 +22,9 @@ const previewModeTitle = document.getElementById("previewModeTitle");
 const previewModeNote = document.getElementById("previewModeNote");
 const sunburstVariantButton = document.getElementById("sunburstVariantButton");
 const copyPaletteButton = document.getElementById("copyPaletteButton");
+const shareStateInput = document.getElementById("shareStateInput");
+const applyShareStateButton = document.getElementById("applyShareStateButton");
+const copyShareStateButton = document.getElementById("copyShareStateButton");
 const storageKey = "granny-hex-studio-state-v2";
 
 let palette = [...defaultPalette];
@@ -30,6 +33,103 @@ let previewMode = "mosaic";
 let sunburstVariant = 5;
 let backgroundIndex = 0;
 const combinationHistory = new Map();
+let isUpdatingShareStateField = false;
+
+function buildShareState() {
+  return [
+    "granny-v1",
+    previewSeed,
+    palette.join(","),
+    backgroundIndex,
+    sunburstVariant,
+    previewMode,
+  ].join("|");
+}
+
+function updateShareStateField() {
+  if (!shareStateInput) {
+    return;
+  }
+
+  isUpdatingShareStateField = true;
+  shareStateInput.value = buildShareState();
+  isUpdatingShareStateField = false;
+}
+
+function parseShareState(raw) {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return null;
+  }
+
+  const parts = trimmed.split("|");
+  if (parts.length < 6 || parts[0] !== "granny-v1") {
+    return null;
+  }
+
+  const seed = Number(parts[1]);
+  const restoredPalette = parts[2]
+    .split(",")
+    .map((hex) => normalizeHex(hex.trim()))
+    .filter(Boolean);
+  const nextBackgroundIndex = Number(parts[3]);
+  const nextVariant = Number(parts[4]);
+  const nextMode = parts[5];
+
+  if (!Number.isInteger(seed) || seed < 0 || seed > 4294967295) {
+    return null;
+  }
+
+  if (restoredPalette.length < 3) {
+    return null;
+  }
+
+  if (!Number.isInteger(nextBackgroundIndex) || nextBackgroundIndex < 0 || nextBackgroundIndex >= restoredPalette.length) {
+    return null;
+  }
+
+  if (nextVariant !== 5 && nextVariant !== 6) {
+    return null;
+  }
+
+  if (nextMode !== "mosaic" && nextMode !== "sunburst") {
+    return null;
+  }
+
+  return {
+    seed,
+    palette: restoredPalette,
+    backgroundIndex: nextBackgroundIndex,
+    sunburstVariant: nextVariant,
+    previewMode: nextMode,
+  };
+}
+
+function applyShareState(raw, { silent = false } = {}) {
+  const parsedState = parseShareState(raw);
+  if (!parsedState) {
+    if (!silent) {
+      setStatus("Estado inválido. Use o formato seed + cores gerado pelo app.", "warn");
+    }
+    return false;
+  }
+
+  previewSeed = parsedState.seed;
+  palette = [...parsedState.palette];
+  backgroundIndex = parsedState.backgroundIndex;
+  sunburstVariant = parsedState.sunburstVariant;
+  previewMode = parsedState.previewMode;
+  saveState();
+  updatePreviewModeUI();
+  refresh();
+  updateShareStateField();
+
+  if (!silent) {
+    setStatus("Estado restaurado a partir da seed.");
+  }
+
+  return true;
+}
 
 function hashString(value) {
   let hash = 2166136261;
@@ -599,6 +699,7 @@ function refresh() {
   renderPreview();
   renderPaletteSummary();
   renderSwatchGrid();
+  updateShareStateField();
 }
 
 function moveColor(fromIndex, toIndex) {
@@ -673,6 +774,7 @@ function rerollPreview() {
 
   previewSeed = nextSeed;
   renderPreview();
+  updateShareStateField();
   setStatus("Nova combinação gerada.");
 }
 
@@ -692,6 +794,20 @@ function togglePreviewMode() {
   setStatus(previewMode === "sunburst" ? "Modo sunburst ativado." : "Modo mosaico ativado.");
 }
 
+async function copyShareState() {
+  const text = buildShareState();
+  updateShareStateField();
+
+  try {
+    await navigator.clipboard.writeText(text);
+    setStatus("Estado copiado para a área de transferência.");
+  } catch {
+    shareStateInput.focus();
+    shareStateInput.select();
+    setStatus("Não foi possível copiar automaticamente.", "warn");
+  }
+}
+
 async function copyPalette() {
   const text = palette.join(" \n");
   try {
@@ -707,6 +823,20 @@ randomizeButton.addEventListener("click", rerollPreview);
 previewModeButton.addEventListener("click", togglePreviewMode);
 sunburstVariantButton.addEventListener("click", toggleSunburstVariant);
 copyPaletteButton.addEventListener("click", copyPalette);
+applyShareStateButton.addEventListener("click", () => applyShareState(shareStateInput.value));
+copyShareStateButton.addEventListener("click", copyShareState);
+shareStateInput.addEventListener("change", () => {
+  if (!isUpdatingShareStateField) {
+    applyShareState(shareStateInput.value);
+  }
+});
+shareStateInput.addEventListener("paste", () => {
+  window.setTimeout(() => {
+    if (!isUpdatingShareStateField) {
+      applyShareState(shareStateInput.value);
+    }
+  }, 0);
+});
 
 loadSavedState();
 updatePreviewModeUI();

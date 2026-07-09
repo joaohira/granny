@@ -75,7 +75,8 @@ button {
 .hero-card,
 .preview-card,
 .editor-card,
-.insight-card {
+.insight-card,
+.share-card {
   border: 1px solid var(--panel-border);
   background: var(--panel);
   box-shadow: var(--shadow);
@@ -373,9 +374,46 @@ h2 {
 }
 
 .editor-card,
-.insight-card {
+.insight-card,
+.share-card {
   border-radius: 30px;
   padding: 24px;
+}
+
+.share-card {
+  margin-top: 24px;
+}
+
+.share-field {
+  display: grid;
+  gap: 8px;
+}
+
+.share-field span {
+  font-size: 0.72rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.share-field textarea {
+  width: 100%;
+  min-height: 112px;
+  padding: 0.95rem 1rem;
+  border-radius: 16px;
+  resize: vertical;
+  color: var(--text);
+  background: rgba(10, 10, 14, 0.5);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  outline: none;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  font-size: 0.86rem;
+  line-height: 1.5;
+}
+
+.share-field textarea:focus {
+  border-color: rgba(242, 193, 78, 0.65);
+  box-shadow: 0 0 0 4px rgba(242, 193, 78, 0.1);
 }
 
 .card-heading {
@@ -560,7 +598,8 @@ h2 {
   .hero-card,
   .preview-card,
   .editor-card,
-  .insight-card {
+  .insight-card,
+  .share-card {
     border-radius: 24px;
     padding: 18px;
   }
