@@ -1,4 +1,12 @@
-const defaultPalette = ["#F2C14E", "#FF7A59", "#5A76FF", "#F4EFE7", "#1B1B25"];
+const defaultPalette = [
+  "#1A1A1C",
+  "#AAB97D",
+  "#658222",
+  "#FF70AE",
+  "#FFD500",
+  "#2C396A",
+  "#D3C8C3",
+];
 
 const controlsList = document.getElementById("controlsList");
 const previewKnot = document.getElementById("previewKnot");
@@ -12,13 +20,15 @@ const previewModeButton = document.getElementById("previewModeButton");
 const previewModeKicker = document.getElementById("previewModeKicker");
 const previewModeTitle = document.getElementById("previewModeTitle");
 const previewModeNote = document.getElementById("previewModeNote");
+const sunburstVariantButton = document.getElementById("sunburstVariantButton");
 const copyPaletteButton = document.getElementById("copyPaletteButton");
-const storageKey = "granny-hex-studio-state";
+const storageKey = "granny-hex-studio-state-v2";
 
 let palette = [...defaultPalette];
 let previewSeed = Math.floor(Math.random() * 4294967295);
 let previewMode = "mosaic";
-let backgroundIndex = palette.length - 1;
+let sunburstVariant = 5;
+let backgroundIndex = 0;
 const combinationHistory = new Map();
 
 function hashString(value) {
@@ -61,13 +71,184 @@ function pickColorSeries(colors, random, count = 6) {
   return shuffled.slice(0, count);
 }
 
-function getPaletteKey(colors = palette, mode = previewMode) {
-  return `${mode}|${colors.join("|")}`;
+function getPaletteKey(colors = palette) {
+  return `${sunburstVariant}|${colors.join("|")}`;
 }
 
-function createPreviewPlan(colors, seed, mode) {
+const sunburstTileScale = 300 / 250;
+const sixColorScale = 300 / 290;
+
+const squareVariants = {
+  5: {
+    mosaicLayers: [
+      { className: "tile-ring tile-ring-outermost", colorIndex: 0 },
+      { className: "tile-ring tile-ring-outer", colorIndex: 1 },
+      { className: "tile-ring tile-ring-middle", colorIndex: 2 },
+      { className: "tile-core", colorIndex: 3 },
+    ],
+    viewBox: "0 0 300 300",
+    cx: 150,
+    cy: 150,
+    squareSize: 300,
+    petalRings: [
+      { inner: 24 * sunburstTileScale, outer: 55 * sunburstTileScale, width: 12 * sunburstTileScale },
+      { inner: 45 * sunburstTileScale, outer: 84 * sunburstTileScale, width: 15 * sunburstTileScale },
+      { inner: 67 * sunburstTileScale, outer: 111 * sunburstTileScale, width: 17 * sunburstTileScale },
+    ],
+    mapColors(series, backgroundColor) {
+      return {
+        border: backgroundColor,
+        center: series[3],
+        petals: [
+          { color: series[2], ...this.petalRings[0] },
+          { color: series[1], ...this.petalRings[1] },
+          { color: series[0], ...this.petalRings[2] },
+        ],
+      };
+    },
+  },
+  6: {
+    mosaicLayers: [
+      { className: "tile-ring tile-ring-outermost", colorIndex: 0 },
+      { className: "tile-ring tile-ring-outer", colorIndex: 1 },
+      { className: "tile-ring tile-ring-middle", colorIndex: 2 },
+      { className: "tile-ring tile-ring-inner", colorIndex: 3 },
+      { className: "tile-core", colorIndex: 4 },
+    ],
+    viewBox: "0 0 300 300",
+    cx: 150,
+    cy: 150,
+    squareSize: 300,
+    petalRings: [
+      { inner: 24 * sixColorScale, outer: 55 * sixColorScale, width: 12 * sixColorScale },
+      { inner: 45 * sixColorScale, outer: 84 * sixColorScale, width: 17 * sixColorScale },
+      { inner: 67 * sixColorScale, outer: 111 * sixColorScale, width: 17 * sixColorScale },
+      { inner: 82 * sixColorScale, outer: 130 * sixColorScale, width: 18 * sixColorScale },
+    ],
+    mapColors(series, backgroundColor) {
+      return {
+        border: backgroundColor,
+        center: series[4],
+        petals: [
+          { color: series[3], ...this.petalRings[0] },
+          { color: series[2], ...this.petalRings[1] },
+          { color: series[1], ...this.petalRings[2] },
+          { color: series[0], ...this.petalRings[3] },
+        ],
+      };
+    },
+  },
+};
+
+function createSvgElement(name, attributes = {}) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", name);
+  Object.entries(attributes).forEach(([key, value]) => {
+    node.setAttribute(key, value);
+  });
+  return node;
+}
+
+function createPetalPath(cx, cy, angle, rInner, rOuter, width) {
+  const axisAngle = angle - Math.PI / 2;
+  const ux = Math.cos(axisAngle);
+  const uy = Math.sin(axisAngle);
+  const px = -uy;
+  const py = ux;
+
+  const innerTipX = cx + ux * rInner;
+  const innerTipY = cy + uy * rInner;
+  const outerTipX = cx + ux * rOuter;
+  const outerTipY = cy + uy * rOuter;
+  const midRadius = (rInner + rOuter) / 2;
+  const midX = cx + ux * midRadius;
+  const midY = cy + uy * midRadius;
+
+  return `
+    M ${innerTipX} ${innerTipY}
+    C ${cx + ux * (rInner + width * 0.35) + px * width * 1.05}
+      ${cy + uy * (rInner + width * 0.35) + py * width * 1.05},
+      ${midX + px * width * 1.2}
+      ${midY + py * width * 1.2},
+      ${outerTipX} ${outerTipY}
+    C ${midX - px * width * 1.2}
+      ${midY - py * width * 1.2},
+      ${cx + ux * (rInner + width * 0.35) - px * width * 1.05}
+      ${cy + uy * (rInner + width * 0.35) - py * width * 1.05},
+      ${innerTipX} ${innerTipY}
+    Z
+  `;
+}
+
+function appendPetalRing(svg, cx, cy, count, rInner, rOuter, width, color, rotation = 0) {
+  for (let index = 0; index < count; index += 1) {
+    const angle = rotation + index * ((2 * Math.PI) / count);
+    svg.appendChild(
+      createSvgElement("path", {
+        d: createPetalPath(cx, cy, angle, rInner, rOuter, width),
+        fill: color,
+        class: "sunburst-stitch",
+      }),
+    );
+  }
+}
+
+function createSunburstSvg(series, variant, backgroundColor) {
+  const layout = squareVariants[variant];
+  const colors = layout.mapColors(series, backgroundColor);
+
+  const svg = createSvgElement("svg", {
+    class: "sunburst-svg",
+    viewBox: layout.viewBox,
+    preserveAspectRatio: "xMidYMid slice",
+    role: "img",
+    "aria-hidden": "true",
+  });
+
+  const { cx, cy, squareSize } = layout;
+  const motifScale = squareSize / 250;
+
+  svg.appendChild(
+    createSvgElement("rect", {
+      x: cx - squareSize / 2,
+      y: cy - squareSize / 2,
+      width: squareSize,
+      height: squareSize,
+      rx: 0,
+      ry: 0,
+      fill: colors.border,
+      class: "sunburst-stitch",
+    }),
+  );
+
+  svg.appendChild(
+    createSvgElement("circle", {
+      cx,
+      cy,
+      r: 27 * motifScale,
+      fill: colors.center,
+      class: "sunburst-stitch",
+    }),
+  );
+
+  colors.petals.forEach((ring, index) => {
+    appendPetalRing(svg, cx, cy, 16, ring.inner, ring.outer, ring.width, ring.color, index % 2 ? Math.PI / 16 : 0);
+  });
+
+  svg.appendChild(
+    createSvgElement("circle", {
+      cx,
+      cy,
+      r: 6 * motifScale,
+      fill: "#3a2508",
+    }),
+  );
+
+  return svg;
+}
+
+function createPreviewPlan(colors, seed) {
   const visualPalette = colors.length ? colors : [...defaultPalette];
-  const random = createSeededRandom(hashString(`${mode}|${visualPalette.join("|")}|${seed}`));
+  const random = createSeededRandom(hashString(`${visualPalette.join("|")}|${seed}`));
   const tileCount = 100;
   const tiles = [];
 
@@ -77,27 +258,33 @@ function createPreviewPlan(colors, seed, mode) {
     tiles.push(shuffledSeries);
   }
 
-  const signature = `${mode}|${tiles.map((series) => series.join(",")).join("|")}`;
+  const signature = tiles.map((series) => series.join(",")).join("|");
   return { tiles, signature };
 }
 
-function createPetalRing(color, count, radius, width, height, rotationOffset, topOffset = 0) {
-  const ring = document.createElement("div");
-  ring.className = "sunburst-ring";
+function normalizeTileSeries(series, backgroundColor) {
+  const normalizedSeries = [...series];
 
-  for (let petalIndex = 0; petalIndex < count; petalIndex += 1) {
-    const petal = document.createElement("div");
-    petal.className = "sunburst-petal";
-    petal.style.setProperty("--petal-color", color);
-    petal.style.width = `${width}%`;
-    petal.style.height = `${height}%`;
-    petal.style.left = "50%";
-    petal.style.top = `calc(50% - ${topOffset}%)`;
-    petal.style.transform = `translate(-50%, -50%) rotate(${rotationOffset + (360 / count) * petalIndex}deg) translateY(-${radius}%)`;
-    ring.appendChild(petal);
+  if (normalizedSeries[0] === backgroundColor) {
+    normalizedSeries[0] = normalizedSeries[4];
   }
 
-  return ring;
+  return normalizedSeries;
+}
+
+function createMosaicTile(series, variant) {
+  const tile = document.createElement("article");
+  tile.className = "preview-tile";
+  tile.dataset.variant = String(variant);
+
+  squareVariants[variant].mosaicLayers.forEach((layer) => {
+    const ring = document.createElement("div");
+    ring.className = layer.className;
+    ring.style.background = series[layer.colorIndex];
+    tile.appendChild(ring);
+  });
+
+  return tile;
 }
 
 function updatePreviewModeUI() {
@@ -105,14 +292,14 @@ function updatePreviewModeUI() {
     previewMode === "sunburst"
       ? {
           kicker: "Sunburst",
-          title: "Camadas florais em granny square",
-          note: "Núcleo, cinco camadas florais e a borda fechando o square.",
+          title: "Squares aleatórios",
+          note: `Diagramas de ${sunburstVariant} cores inspirados em pétalas reais.`,
           button: "Modo: Sunburst",
         }
       : {
           kicker: "Mosaico",
-          title: "Combinações aleatórias dos squares",
-          note: "Cada clique reorganiza as camadas usando a mesma paleta base.",
+          title: "Squares aleatórios",
+          note: `Anéis concêntricos com ${sunburstVariant} cores por square.`,
           button: "Modo: Mosaico",
         };
 
@@ -121,6 +308,8 @@ function updatePreviewModeUI() {
   previewModeNote.textContent = modeCopy.note;
   previewModeButton.textContent = modeCopy.button;
   previewModeButton.setAttribute("aria-pressed", previewMode === "sunburst" ? "true" : "false");
+  sunburstVariantButton.textContent = `${sunburstVariant} cores`;
+  sunburstVariantButton.setAttribute("aria-pressed", sunburstVariant === 6 ? "true" : "false");
 }
 
 function normalizeHex(value) {
@@ -165,6 +354,10 @@ function loadSavedState() {
     if (Number.isInteger(parsedState.backgroundIndex)) {
       backgroundIndex = parsedState.backgroundIndex;
     }
+
+    if (parsedState.sunburstVariant === 5 || parsedState.sunburstVariant === 6) {
+      sunburstVariant = parsedState.sunburstVariant;
+    }
   } catch {
     window.localStorage.removeItem(storageKey);
   }
@@ -176,7 +369,7 @@ function saveState() {
   try {
     window.localStorage.setItem(
       storageKey,
-      JSON.stringify({ palette, mode: previewMode, backgroundIndex }),
+      JSON.stringify({ palette, mode: previewMode, backgroundIndex, sunburstVariant }),
     );
   } catch {
     setStatus("Não foi possível salvar a paleta neste navegador.", "warn");
@@ -223,8 +416,8 @@ function renderPreview() {
   previewKnot.innerHTML = "";
 
   const visualPalette = palette.length ? palette : [...defaultPalette];
-  const { tiles, signature } = createPreviewPlan(visualPalette, previewSeed, previewMode);
-  const paletteKey = getPaletteKey(visualPalette, previewMode);
+  const { tiles, signature } = createPreviewPlan(visualPalette, previewSeed);
+  const paletteKey = getPaletteKey(visualPalette);
   const history = combinationHistory.get(paletteKey) ?? new Set();
   history.add(signature);
   combinationHistory.set(paletteKey, history);
@@ -234,66 +427,21 @@ function renderPreview() {
   mosaic.dataset.mode = previewMode;
 
   for (let index = 0; index < tiles.length; index += 1) {
-    const tile = document.createElement("article");
-    tile.className = previewMode === "sunburst" ? "preview-tile preview-tile--sunburst" : "preview-tile";
-
-    let shuffledSeries = tiles[index];
     const backgroundColor = getBackgroundColor();
-
-    tile.style.setProperty("--tile-background", backgroundColor);
-
-    if (shuffledSeries[0] === backgroundColor) {
-      shuffledSeries[0] = shuffledSeries[4];
-    }
-
-    // shuffledSeries = ['#FFFFFF', '#FF0000', '#00FF00', '#0000FF', '#FFFF00', '#FF00FF']; // Example colors for demonstration
-
-    tile.style.setProperty("--tile-outermost", shuffledSeries[0]);
-    tile.style.setProperty("--tile-outer", shuffledSeries[1]);
-    tile.style.setProperty("--tile-middle", shuffledSeries[2]);
-    tile.style.setProperty("--tile-inner", shuffledSeries[3]);
-    tile.style.setProperty("--tile-innermost", shuffledSeries[4]);
-    tile.style.setProperty("--tile-core", shuffledSeries[5]);
+    const shuffledSeries = normalizeTileSeries(tiles[index], backgroundColor);
 
     if (previewMode === "sunburst") {
-      const frame = document.createElement("div");
-      frame.className = "sunburst-frame";
-
-      const outerPetals =   createPetalRing(shuffledSeries[0], 16, 0, 10, 16, 0, 2.5);
-      const outerRing =     createPetalRing(shuffledSeries[0], 16, 150, 10, 22, -20, 7);
-      const middleRing =    createPetalRing(shuffledSeries[1], 16, 100, 11, 24, 15, 7.5);
-      const innerRing =     createPetalRing(shuffledSeries[2], 16, 60, 12, 26, 27, 10);
-      const innerCoreRing = createPetalRing(shuffledSeries[3], 16, 0, 13, 28, 0, 12.5);
-
-      const core = document.createElement("div");
-      core.className = "sunburst-core";
-      core.style.background = shuffledSeries[4];
-
-      tile.append(frame, outerPetals, outerRing, middleRing, innerRing, innerCoreRing, core);
+      const tile = document.createElement("article");
+      tile.className = "preview-tile preview-tile--sunburst";
+      tile.style.setProperty("--tile-background", backgroundColor);
+      tile.appendChild(createSunburstSvg(shuffledSeries, sunburstVariant, backgroundColor));
       mosaic.appendChild(tile);
       continue;
     }
 
-    const outermost = document.createElement("div");
-    outermost.className = "tile-ring tile-ring-outermost";
-
-    const outer = document.createElement("div");
-    outer.className = "tile-ring tile-ring-outer";
-
-    const middle = document.createElement("div");
-    middle.className = "tile-ring tile-ring-middle";
-
-    const inner = document.createElement("div");
-    inner.className = "tile-ring tile-ring-inner";
-
-    const innerMost = document.createElement("div");
-    innerMost.className = "tile-ring tile-ring-innermost";
-
-    const core = document.createElement("div");
-    core.className = "tile-core";
-
-    tile.append(outermost, outer, middle, inner, innerMost, core);
-    mosaic.appendChild(tile);
+    const mosaicTile = createMosaicTile(shuffledSeries, sunburstVariant);
+    mosaicTile.style.setProperty("--tile-background", backgroundColor);
+    mosaic.appendChild(mosaicTile);
   }
 
   previewKnot.appendChild(mosaic);
@@ -334,7 +482,7 @@ function renderSwatchGrid() {
 }
 
 function syncFromInputs() {
-  const inputs = controlsList.querySelectorAll("input[data-index]");
+  const inputs = controlsList.querySelectorAll(".hex-field input[data-index]");
   const nextPalette = [];
   let hasInvalid = false;
 
@@ -373,7 +521,7 @@ function syncFromInputs() {
 }
 
 function wireRowInteractions(row, index) {
-  const input = row.querySelector("input");
+  const input = row.querySelector(".hex-field input");
   const chip = row.querySelector(".swatch-chip");
   const backgroundCheckbox = row.querySelector(".background-checkbox");
   const moveUp = row.querySelector(".move-up");
@@ -503,7 +651,7 @@ function addColor(hex = "#E7B7A6") {
 
 function rerollPreview() {
   const visualPalette = palette.length ? palette : [...defaultPalette];
-  const paletteKey = getPaletteKey(visualPalette, previewMode);
+  const paletteKey = getPaletteKey(visualPalette);
   const history = combinationHistory.get(paletteKey) ?? new Set();
   const maxAttempts = 40;
   let nextSeed = previewSeed;
@@ -511,7 +659,7 @@ function rerollPreview() {
 
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     nextSeed = Math.floor(Math.random() * 4294967295);
-    nextPlan = createPreviewPlan(visualPalette, nextSeed, previewMode);
+    nextPlan = createPreviewPlan(visualPalette, nextSeed);
     if (!history.has(nextPlan.signature)) {
       break;
     }
@@ -526,6 +674,14 @@ function rerollPreview() {
   previewSeed = nextSeed;
   renderPreview();
   setStatus("Nova combinação gerada.");
+}
+
+function toggleSunburstVariant() {
+  sunburstVariant = sunburstVariant === 5 ? 6 : 5;
+  saveState();
+  updatePreviewModeUI();
+  renderPreview();
+  setStatus(`Squares em modo ${sunburstVariant} cores.`);
 }
 
 function togglePreviewMode() {
@@ -549,6 +705,7 @@ async function copyPalette() {
 addColorButton.addEventListener("click", () => addColor());
 randomizeButton.addEventListener("click", rerollPreview);
 previewModeButton.addEventListener("click", togglePreviewMode);
+sunburstVariantButton.addEventListener("click", toggleSunburstVariant);
 copyPaletteButton.addEventListener("click", copyPalette);
 
 loadSavedState();

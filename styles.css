@@ -253,12 +253,6 @@ h2 {
   background: rgba(255, 255, 255, 0.08);
 }
 
-.preview-mosaic[data-mode="sunburst"] {
-  gap: 4px;
-  padding: 4px;
-  background: rgba(255, 255, 255, 0.1);
-}
-
 .preview-tile {
   position: relative;
   aspect-ratio: 1;
@@ -267,7 +261,21 @@ h2 {
 }
 
 .preview-tile--sunburst {
-  background: var(--tile-outer);
+  background: var(--tile-background);
+}
+
+.sunburst-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.sunburst-stitch {
+  stroke: rgba(0, 0, 0, 0.55);
+  stroke-width: 0.6;
+  vector-effect: non-scaling-stroke;
 }
 
 .tile-ring,
@@ -300,43 +308,30 @@ h2 {
   background: var(--tile-innermost);
 }
 
+.preview-tile[data-variant="5"] .tile-ring-outer {
+  inset: 18%;
+}
+
+.preview-tile[data-variant="5"] .tile-ring-middle {
+  inset: 28%;
+}
+
+.preview-tile[data-variant="5"] .tile-core {
+  inset: 42%;
+}
+
+.preview-tile[data-variant="6"] .tile-core {
+  inset: 44%;
+}
+
 .tile-core {
   inset: 56%;
   background: var(--tile-core, #f8f4ef);
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18);
 }
 
-.sunburst-frame {
-  position: absolute;
-  inset: 0;
-  background: var(--tile-background);
-  border: 1px solid rgba(0, 0, 0, 0.22);
-  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.08);
-}
-
-.sunburst-ring {
-  position: absolute;
-  inset: 10%;
-  filter: none;
-}
-
-.sunburst-petal {
-  position: absolute;
-  transform-origin: center bottom;
-  border-radius: 72% 72% 42% 42% / 98% 98% 30% 30%;
-  clip-path: polygon(50% 0%, 72% 10%, 92% 38%, 78% 78%, 50% 100%, 22% 78%, 8% 38%, 28% 10%);
-  background: var(--petal-color);
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15);
-  opacity: 0.98;
-}
-
-.sunburst-core {
-  position: absolute;
-  inset: 41%;
-  border-radius: 50%;
-  box-shadow:
-    inset 0 0 0 1px rgba(0, 0, 0, 0.16),
-    0 0 0 2px rgba(255, 255, 255, 0.1);
+.preview-tile--sunburst::before {
+  display: none;
 }
 
 .preview-tile::before {
@@ -583,10 +578,6 @@ h2 {
     grid-template-columns: repeat(8, minmax(0, 1fr));
   }
 
-  .preview-mosaic[data-mode="sunburst"] {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
-
   .color-row {
     grid-template-columns: 1fr;
   }
@@ -599,4 +590,3 @@ h2 {
     grid-template-columns: 1fr;
   }
 }
-  }
