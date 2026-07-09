@@ -29,7 +29,7 @@ const storageKey = "granny-hex-studio-state-v2";
 
 let palette = [...defaultPalette];
 let previewSeed = Math.floor(Math.random() * 4294967295);
-let previewMode = "mosaic";
+let previewMode = "sunburst";
 let sunburstVariant = 5;
 let avoidColorRepetition = true;
 let backgroundIndex = 0;
