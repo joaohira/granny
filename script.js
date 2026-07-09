@@ -21,6 +21,7 @@ const previewModeKicker = document.getElementById("previewModeKicker");
 const previewModeTitle = document.getElementById("previewModeTitle");
 const previewModeNote = document.getElementById("previewModeNote");
 const sunburstVariantButton = document.getElementById("sunburstVariantButton");
+const avoidRepetitionButton = document.getElementById("avoidRepetitionButton");
 const copyPaletteButton = document.getElementById("copyPaletteButton");
 const shareStateInput = document.getElementById("shareStateInput");
 const applyShareStateButton = document.getElementById("applyShareStateButton");
@@ -31,6 +32,7 @@ let palette = [...defaultPalette];
 let previewSeed = Math.floor(Math.random() * 4294967295);
 let previewMode = "mosaic";
 let sunburstVariant = 5;
+let avoidColorRepetition = true;
 let backgroundIndex = 0;
 const combinationHistory = new Map();
 let isUpdatingShareStateField = false;
@@ -43,6 +45,7 @@ function buildShareState() {
     backgroundIndex,
     sunburstVariant,
     previewMode,
+    avoidColorRepetition ? "1" : "0",
   ].join("|");
 }
 
@@ -75,6 +78,7 @@ function parseShareState(raw) {
   const nextBackgroundIndex = Number(parts[3]);
   const nextVariant = Number(parts[4]);
   const nextMode = parts[5];
+  const nextAvoidColorRepetition = parts.length >= 7 ? parts[6] !== "0" : true;
 
   if (!Number.isInteger(seed) || seed < 0 || seed > 4294967295) {
     return null;
@@ -102,6 +106,7 @@ function parseShareState(raw) {
     backgroundIndex: nextBackgroundIndex,
     sunburstVariant: nextVariant,
     previewMode: nextMode,
+    avoidColorRepetition: nextAvoidColorRepetition,
   };
 }
 
@@ -119,6 +124,7 @@ function applyShareState(raw, { silent = false } = {}) {
   backgroundIndex = parsedState.backgroundIndex;
   sunburstVariant = parsedState.sunburstVariant;
   previewMode = parsedState.previewMode;
+  avoidColorRepetition = parsedState.avoidColorRepetition;
   saveState();
   updatePreviewModeUI();
   refresh();
@@ -160,19 +166,46 @@ function rotateColors(colors, offset) {
   return [...colors.slice(normalizedOffset), ...colors.slice(0, normalizedOffset)];
 }
 
-function pickColorSeries(colors, random, count = 6) {
-  const base = colors.length ? colors : defaultPalette;
-  const shuffled = [...base].sort(() => random() - 0.5);
+function pickColorSeries(colors, random, count = 6, { avoidRepetition = false, excludeColor = null } = {}) {
+  let pool = colors.length ? [...colors] : [...defaultPalette];
+
+  if (excludeColor) {
+    pool = pool.filter((color) => color !== excludeColor);
+  }
+
+  if (!pool.length) {
+    pool = colors.length ? [...colors] : [...defaultPalette];
+  }
+
+  const shuffled = [...pool].sort(() => random() - 0.5);
+
+  if (avoidRepetition) {
+    const unique = [];
+    const seen = new Set();
+
+    shuffled.forEach((color) => {
+      if (!seen.has(color)) {
+        seen.add(color);
+        unique.push(color);
+      }
+    });
+
+    while (unique.length < count) {
+      unique.push(pool[unique.length % pool.length]);
+    }
+
+    return unique.slice(0, count);
+  }
 
   while (shuffled.length < count) {
-    shuffled.push(shuffled[shuffled.length % base.length]);
+    shuffled.push(pool[shuffled.length % pool.length]);
   }
 
   return shuffled.slice(0, count);
 }
 
 function getPaletteKey(colors = palette) {
-  return `${sunburstVariant}|${colors.join("|")}`;
+  return `${sunburstVariant}|${avoidColorRepetition ? 1 : 0}|${colors.join("|")}`;
 }
 
 const sunburstTileScale = 300 / 250;
@@ -348,12 +381,18 @@ function createSunburstSvg(series, variant, backgroundColor) {
 
 function createPreviewPlan(colors, seed) {
   const visualPalette = colors.length ? colors : [...defaultPalette];
-  const random = createSeededRandom(hashString(`${visualPalette.join("|")}|${seed}`));
+  const backgroundColor = getBackgroundColor();
+  const random = createSeededRandom(
+    hashString(`${visualPalette.join("|")}|${avoidColorRepetition}|${seed}`),
+  );
   const tileCount = 100;
   const tiles = [];
 
   for (let index = 0; index < tileCount; index += 1) {
-    const series = pickColorSeries(rotateColors(visualPalette, index % visualPalette.length), random, 6);
+    const series = pickColorSeries(rotateColors(visualPalette, index % visualPalette.length), random, 6, {
+      avoidRepetition: avoidColorRepetition,
+      excludeColor: backgroundColor,
+    });
     const shuffledSeries = rotateColors(series, Math.floor(random() * series.length));
     tiles.push(shuffledSeries);
   }
@@ -366,7 +405,8 @@ function normalizeTileSeries(series, backgroundColor) {
   const normalizedSeries = [...series];
 
   if (normalizedSeries[0] === backgroundColor) {
-    normalizedSeries[0] = normalizedSeries[4];
+    const fallbackIndex = normalizedSeries.findIndex((color, index) => index > 0 && color !== backgroundColor);
+    normalizedSeries[0] = fallbackIndex === -1 ? normalizedSeries[4] : normalizedSeries[fallbackIndex];
   }
 
   return normalizedSeries;
@@ -410,6 +450,8 @@ function updatePreviewModeUI() {
   previewModeButton.setAttribute("aria-pressed", previewMode === "sunburst" ? "true" : "false");
   sunburstVariantButton.textContent = `${sunburstVariant} cores`;
   sunburstVariantButton.setAttribute("aria-pressed", sunburstVariant === 6 ? "true" : "false");
+  avoidRepetitionButton.textContent = avoidColorRepetition ? "Sem repetir cores" : "Repetição livre";
+  avoidRepetitionButton.setAttribute("aria-pressed", avoidColorRepetition ? "true" : "false");
 }
 
 function normalizeHex(value) {
@@ -458,6 +500,10 @@ function loadSavedState() {
     if (parsedState.sunburstVariant === 5 || parsedState.sunburstVariant === 6) {
       sunburstVariant = parsedState.sunburstVariant;
     }
+
+    if (typeof parsedState.avoidColorRepetition === "boolean") {
+      avoidColorRepetition = parsedState.avoidColorRepetition;
+    }
   } catch {
     window.localStorage.removeItem(storageKey);
   }
@@ -469,7 +515,7 @@ function saveState() {
   try {
     window.localStorage.setItem(
       storageKey,
-      JSON.stringify({ palette, mode: previewMode, backgroundIndex, sunburstVariant }),
+      JSON.stringify({ palette, mode: previewMode, backgroundIndex, sunburstVariant, avoidColorRepetition }),
     );
   } catch {
     setStatus("Não foi possível salvar a paleta neste navegador.", "warn");
@@ -778,6 +824,15 @@ function rerollPreview() {
   setStatus("Nova combinação gerada.");
 }
 
+function toggleAvoidColorRepetition() {
+  avoidColorRepetition = !avoidColorRepetition;
+  saveState();
+  updatePreviewModeUI();
+  renderPreview();
+  updateShareStateField();
+  setStatus(avoidColorRepetition ? "Repetição de cores desativada nos squares." : "Repetição de cores permitida.");
+}
+
 function toggleSunburstVariant() {
   sunburstVariant = sunburstVariant === 5 ? 6 : 5;
   saveState();
@@ -822,6 +877,7 @@ addColorButton.addEventListener("click", () => addColor());
 randomizeButton.addEventListener("click", rerollPreview);
 previewModeButton.addEventListener("click", togglePreviewMode);
 sunburstVariantButton.addEventListener("click", toggleSunburstVariant);
+avoidRepetitionButton.addEventListener("click", toggleAvoidColorRepetition);
 copyPaletteButton.addEventListener("click", copyPalette);
 applyShareStateButton.addEventListener("click", () => applyShareState(shareStateInput.value));
 copyShareStateButton.addEventListener("click", copyShareState);
